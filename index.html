@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pac-Man Spill</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: black;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            font-family: 'Press Start 2P', cursive;
+            overflow: hidden;
+        }
+
+        canvas {
+            border: 5px solid white;
+        }
+
+        @font-face {
+            font-family: 'Press Start 2P';
+            src: url('https://fonts.gstatic.com/s/pressstart2p/v10/e3b2pdpqddbkpcrd8l6kh0kxt10fvjbduq.woff2') format('woff2');
+        }
+    </style>
+</head>
+<body>
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Spillvariabler
+        const pacman = {
+            x: 100,
+            y: 100,
+            radius: 20,
+            speed: 4,
+            direction: 'right'
+        };
+
+        const ghosts = [
+            { x: 300, y: 200, radius: 20, color: 'red', dx: 2, dy: 1 },
+            { x: 500, y: 100, radius: 20, color: 'blue', dx: -2, dy: 2 }
+        ];
+
+        const dotRadius = 5;
+        let dots = [];
+        let score = 0;
+
+        // Kartrepresentasjon (1 = vei, 0 = vegg)
+        const map = [
+            [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+            [1, 0, 0, 1, 0, 0, 0, 1, 0, 1],
+            [1, 0, 0, 1, 0, 1, 1, 1, 0, 1],
+            [1, 0, 1, 1, 1, 0, 0, 0, 0, 1],
+            [1, 0, 1, 0, 1, 1, 1, 0, 0, 1],
+            [1, 0, 0, 1, 0, 0, 0, 1, 1, 1],
+            [1, 0, 1, 1, 1, 1, 0, 0, 0, 1],
+            [1, 1, 1, 1, 1, 1, 1, 0, 1, 1]
+        ];
+
+        // Funksjon for å generere prikker på kartet
+        function createDots() {
+            dots = [];
+            for (let row = 0; row < map.length; row++) {
+                for (let col = 0; col < map[row].length; col++) {
+                    if (map[row][col] === 1) {
+                        dots.push({ x: col * 80 + 40, y: row * 80 + 40 });
+                    }
+                }
+            }
+        }
+
+        // Funksjon for å tegne kartet (vegger og stier)
+        function drawMap() {
+            for (let row = 0; row < map.length; row++) {
+                for (let col = 0; col < map[row].length; col++) {
+                    if (map[row][col] === 0) {
+                        ctx.fillStyle = 'blue'; // Vegger
+                        ctx.fillRect(col * 80, row * 80, 80, 80);
+                    }
+                }
+            }
+        }
+
+        // Funksjon for å tegne Pac-Man
+        function drawPacman() {
+            ctx.beginPath();
+            ctx.arc(pacman.x, pacman.y, pacman.radius, 0.2 * Math.PI, 1.8 * Math.PI);
+            ctx.lineTo(pacman.x, pacman.y);
+            ctx.fillStyle = 'yellow';
+            ctx.fill();
+            ctx.closePath();
+        }
+
+        // Funksjon for å tegne spøkelser
+        function drawGhosts() {
+            ghosts.forEach(ghost => {
+                ctx.beginPath();
+                ctx.arc(ghost.x, ghost.y, ghost.radius, 0, 2 * Math.PI);
+                ctx.fillStyle = ghost.color;
+                ctx.fill();
+                ctx.closePath();
+            });
+        }
+
+        // Funksjon for å tegne prikker
+        function drawDots() {
+            dots.forEach(dot => {
+                ctx.beginPath();
+                ctx.arc(dot.x, dot.y, dotRadius, 0, 2 * Math.PI);
+                ctx.fillStyle = 'white';
+                ctx.fill();
+                ctx.closePath();
+            });
+        }
+
+        // Funksjon for å oppdatere posisjonen til Pac-Man
+        function movePacman() {
+            if (pacman.direction === 'right') pacman.x += pacman.speed;
+            if (pacman.direction === 'left') pacman.x -= pacman.speed;
+            if (pacman.direction === 'up') pacman.y -= pacman.speed;
+            if (pacman.direction === 'down') pacman.y += pacman.speed;
+        }
+
+        // Funksjon for å oppdatere posisjonen til spøkelser
+        function moveGhosts() {
+            ghosts.forEach(ghost => {
+                ghost.x += ghost.dx;
+                ghost.y += ghost.dy;
+
+                // Bevegelse innenfor skjermen
+                if (ghost.x < 0 || ghost.x > canvas.width) ghost.dx *= -1;
+                if (ghost.y < 0 || ghost.y > canvas.height) ghost.dy *= -1;
+            });
+        }
+
+        // Funksjon for å sjekke om Pac-Man har spist en prikk
+        function checkDotCollision() {
+            for (let i = 0; i < dots.length; i++) {
+                const dot = dots[i];
+                const dist = Math.sqrt(Math.pow(dot.x - pacman.x, 2) + Math.pow(dot.y - pacman.y, 2));
+                if (dist < pacman.radius + dotRadius) {
+                    dots.splice(i, 1);
+                    score += 10; // Legg til poeng for å spise en prikk
+                    break;
+                }
+            }
+        }
+
+        // Funksjon for å sjekke om Pac-Man har truffet et spøkelse
+        function checkGhostCollision() {
+            for (let ghost of ghosts) {
+                const dist = Math.sqrt(Math.pow(ghost.x - pacman.x, 2) + Math.pow(ghost.y - pacman.y, 2));
+                if (dist < pacman.radius + ghost.radius) {
+                    alert('Game Over! Pac-Man ble fanget!');
+                    resetGame();
+                }
+            }
+        }
+
+        // Funksjon for å vise poengsum
+        function drawScore() {
+            ctx.fillStyle = 'yellow';
+            ctx.font = '20px "Press Start 2P", cursive';
+            ctx.fillText('Poeng: ' + score, 10, 30);
+        }
+
+        // Funksjon for å oppdatere alt i spillet
+        function update() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height); // Tøm skjermen
+
+            drawMap();
+            movePacman();
+            moveGhosts();
+            checkDotCollision();
+            checkGhostCollision();
+
+            drawPacman();
+            drawGhosts();
+            drawDots();
+            drawScore();
+        }
+
+        // Funksjon for å håndtere tastetrykk for å styre Pac-Man
+        function keyDownHandler(e) {
+            if (e.key === 'ArrowRight') pacman.direction = 'right';
+            if (e.key === 'ArrowLeft') pacman.direction = 'left';
+            if (e.key === 'ArrowUp') pacman.direction = 'up';
+            if (e.key === 'ArrowDown') pacman.direction = 'down';
+        }
+
+        // Funksjon for å starte spillet på nytt
+        function resetGame() {
+            pacman.x = 100;
+            pacman.y = 100;
+            score = 0;
+            createDots();
+        }
+
+        // Legg til event listener for tastetrykk
+        document.addEventListener('keydown', keyDownHandler);
+
+        // Start spillet
+        createDots();
+        setInterval(update, 1000 / 60); // 60 FPS
+    </script>
+</body>
+</html>
